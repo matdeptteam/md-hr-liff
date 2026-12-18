@@ -3,33 +3,98 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>LIFF test</title>
+<title>Mat Dept. HR</title>
 <script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<style>
+  body { font-family: sans-serif; margin: 0; padding: 20px; background: #fafafa; color: #222; }
+  .card { background: #fff; border-radius: 12px; padding: 20px; box-shadow: 0 1px 4px rgba(0,0,0,.1); max-width: 420px; margin: auto; }
+  h2 { margin-top: 0; }
+  label { display: block; margin: 14px 0 6px; font-weight: bold; }
+  input { width: 100%; box-sizing: border-box; padding: 12px; font-size: 18px; border: 1px solid #ccc; border-radius: 8px; text-transform: uppercase; }
+  button { width: 100%; margin-top: 20px; padding: 14px; font-size: 18px; border: 0; border-radius: 8px; background: #FDB913; font-weight: bold; }
+  button:disabled { opacity: .5; }
+  .msg { margin-top: 16px; padding: 12px; border-radius: 8px; display: none; }
+  .err { background: #fde8e8; color: #a00; }
+  .ok  { background: #e6f6ea; color: #155724; }
+  .hide { display: none; }
+</style>
 </head>
-<body style="font-family:sans-serif;padding:16px">
-<h3>LIFF test</h3>
-<pre id="log">Loading...</pre>
+<body>
+<div class="card">
+  <h2>Mat Dept. HR</h2>
+  <p id="status">กำลังโหลด... / Loading...</p>
+
+  <div id="regForm" class="hide">
+    <p>ลงทะเบียนครั้งแรก: กรอกรหัสพนักงานและรหัสลงทะเบียนที่ได้รับจาก HR</p>
+    <label for="empId">รหัสพนักงาน / Staff code</label>
+    <input id="empId" autocomplete="off" maxlength="10" placeholder="เช่น 005">
+    <label for="code">รหัสลงทะเบียน / Registration code</label>
+    <input id="code" autocomplete="off" maxlength="6" placeholder="6 ตัว">
+    <button id="btn">ลงทะเบียน / Register</button>
+  </div>
+
+  <div id="msg" class="msg"></div>
+</div>
+
 <script>
 const LIFF_ID = '2013247209-EW8GXE3K';
-const out = document.getElementById('log');
-function log(m) { out.textContent += '\n' + m; }
+const API_URL = 'https://script.google.com/macros/s/AKfycbwtdDlLRk2ntf-ZpEPMxSmM6KWml1N96xJXOfRmr4XNVZrMvguYkDpqSLonSLOf_WOmRA/exec';
+const $ = id => document.getElementById(id);
 
-log('page host: ' + location.hostname);
-if (typeof liff === 'undefined') {
-  log('❌ LIFF SDK did not load');
-} else {
-  liff.init({ liffId: LIFF_ID })
-    .then(async () => {
-      log('✅ init OK');
-      log('in LINE app: ' + liff.isInClient());
-      log('logged in: ' + liff.isLoggedIn());
-      if (!liff.isLoggedIn()) { log('(not logged in — open it from LINE)'); return; }
-      log('ID token: ' + (liff.getIDToken() ? 'yes' : 'no'));
-      const p = await liff.getProfile();
-      log('name: ' + p.displayName);
-    })
-    .catch(e => log('❌ ' + (e.code || '') + ': ' + e.message));
+function show(text, ok) {
+  const m = $('msg');
+  m.textContent = text;
+  m.className = 'msg ' + (ok ? 'ok' : 'err');
+  m.style.display = 'block';
 }
+
+async function api(action, data) {
+  const res = await fetch(API_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(Object.assign({ action: action, idToken: liff.getIDToken() }, data || {}))
+  });
+  return res.json();
+}
+
+function welcome(nickname, empId) {
+  $('regForm').classList.add('hide');
+  $('status').textContent = 'สวัสดีคุณ ' + nickname + ' (' + empId + ') ✅ ลงทะเบียนแล้ว';
+}
+
+async function start() {
+  try {
+    await liff.init({ liffId: LIFF_ID });
+    if (!liff.isLoggedIn()) { liff.login(); return; }
+    const r = await api('whoami');
+    $('status').textContent = '';
+    if (!r.ok) { show(r.error, false); return; }
+    if (r.registered) { welcome(r.nickname, r.empId); return; }
+    $('regForm').classList.remove('hide');
+  } catch (e) {
+    $('status').textContent = '';
+    show('เกิดข้อผิดพลาด / Error: ' + (e.message || e), false);
+  }
+}
+
+$('btn').addEventListener('click', async () => {
+  const empId = $('empId').value.trim();
+  const code = $('code').value.trim();
+  if (!empId || !code) { show('กรุณากรอกให้ครบ / Please fill in both boxes', false); return; }
+  $('btn').disabled = true;
+  show('กำลังตรวจสอบ... / Checking...', true);
+  try {
+    const r = await api('register', { empId: empId, code: code });
+    if (r.ok) { show('ลงทะเบียนสำเร็จ / Registered ✅', true); welcome(r.nickname, r.empId); }
+    else show(r.error, false);
+  } catch (e) {
+    show('เกิดข้อผิดพลาด / Error: ' + (e.message || e), false);
+  } finally {
+    $('btn').disabled = false;
+  }
+});
+
+start();
 </script>
 </body>
 </html>
