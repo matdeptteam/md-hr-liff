@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LIFF test</title>
+<script charset="utf-8" src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+</head>
+<body style="font-family:sans-serif;padding:16px">
+<h3>LIFF test</h3>
+<pre id="log">Loading...</pre>
+<script>
+const LIFF_ID = '2013247209-EW8GXE3K';
+const out = document.getElementById('log');
+function log(m) { out.textContent += '\n' + m; }
+
+log('page host: ' + location.hostname);
+if (typeof liff === 'undefined') {
+  log('❌ LIFF SDK did not load');
+} else {
+  liff.init({ liffId: LIFF_ID })
+    .then(async () => {
+      log('✅ init OK');
+      log('in LINE app: ' + liff.isInClient());
+      log('logged in: ' + liff.isLoggedIn());
+      if (!liff.isLoggedIn()) { log('(not logged in — open it from LINE)'); return; }
+      log('ID token: ' + (liff.getIDToken() ? 'yes' : 'no'));
+      const p = await liff.getProfile();
+      log('name: ' + p.displayName);
+    })
+    .catch(e => log('❌ ' + (e.code || '') + ': ' + e.message));
+}
+</script>
+</body>
+</html>
