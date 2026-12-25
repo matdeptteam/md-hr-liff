@@ -13,9 +13,15 @@
   input { width: 100%; box-sizing: border-box; padding: 12px; font-size: 18px; border: 1px solid #ccc; border-radius: 8px; text-transform: uppercase; }
   button { width: 100%; margin-top: 20px; padding: 14px; font-size: 18px; border: 0; border-radius: 8px; background: #FDB913; font-weight: bold; }
   button:disabled { opacity: .5; }
+  .btns { display: flex; gap: 10px; }
+  #btnOut { background: #333; color: #fff; }
   .msg { margin-top: 16px; padding: 12px; border-radius: 8px; display: none; }
   .err { background: #fde8e8; color: #a00; }
   .ok  { background: #e6f6ea; color: #155724; }
+  .rec { padding: 10px; border-radius: 8px; margin-top: 8px; }
+  .green  { background: #e6f6ea; }
+  .yellow { background: #fff4cc; }
+  .red    { background: #fde8e8; }
   .hide { display: none; }
 </style>
 </head>
@@ -31,6 +37,15 @@
     <label for="code">รหัสลงทะเบียน / Registration code</label>
     <input id="code" autocomplete="off" maxlength="6" placeholder="6 ตัว">
     <button id="btn">ลงทะเบียน / Register</button>
+  </div>
+
+  <div id="main" class="hide">
+    <div class="btns">
+      <button id="btnIn">เช็คอิน<br>Check in</button>
+      <button id="btnOut">เช็คเอาท์<br>Check out</button>
+    </div>
+    <h3 style="margin:24px 0 4px">วันนี้ / Today</h3>
+    <div id="today">-</div>
   </div>
 
   <div id="msg" class="msg"></div>
@@ -57,9 +72,73 @@ async function api(action, data) {
   return res.json();
 }
 
+// turn a status like "late_yellow 7m, outside_area" into Thai text + colour
+const LABELS = {
+  late_yellow: 'สาย', late_red: 'สาย', left_early: 'ออกก่อนเวลา', outside_area: 'นอกพื้นที่',
+  no_gps: 'ไม่มีตำแหน่ง GPS', no_check_in: 'ไม่ได้เช็คอิน', non_working_day: 'วันหยุด'
+};
+function describe(status) {
+  if (status === 'ok') return { text: 'ตรงเวลา / OK', cls: 'green' };
+  const text = status.split(', ').map(f => {
+    const p = f.split(' ');
+    return (LABELS[p[0]] || p[0]) + (p[1] ? ' ' + p[1].replace('m', ' นาที') : '');
+  }).join(', ');
+  return { text: text, cls: status.indexOf('late_red') >= 0 ? 'red' : 'yellow' };
+}
+
+function renderToday(records) {
+  const box = $('today');
+  box.textContent = '';
+  if (!records.length) { box.textContent = 'ยังไม่มีการลงเวลา / No records yet'; return; }
+  records.forEach(r => {
+    const d = describe(r.status);
+    const div = document.createElement('div');
+    div.className = 'rec ' + d.cls;
+    div.textContent = (r.type === 'check_in' ? 'เช็คอิน' : 'เช็คเอาท์') + ' ' + r.time + ' · ' + d.text;
+    box.appendChild(div);
+  });
+}
+
+async function loadToday() {
+  const r = await api('today');
+  if (r.ok) renderToday(r.records); else show(r.error, false);
+}
+
+function getPosition() {
+  return new Promise(resolve => {
+    if (!navigator.geolocation) return resolve(null);
+    navigator.geolocation.getCurrentPosition(
+      p => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, accuracy: p.coords.accuracy }),
+      () => resolve(null),
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
+    );
+  });
+}
+
+async function check(action) {
+  $('btnIn').disabled = $('btnOut').disabled = true;
+  show('กำลังหาตำแหน่ง... / Getting location...', true);
+  try {
+    const pos = await getPosition();
+    show('กำลังบันทึก... / Saving...', true);
+    const r = await api(action, pos || {});
+    if (r.ok) {
+      const d = describe(r.status);
+      show((r.type === 'check_in' ? 'เช็คอิน' : 'เช็คเอาท์') + 'สำเร็จ ' + r.time + ' · ' + d.text, true);
+      loadToday();
+    } else show(r.error, false);
+  } catch (e) {
+    show('เกิดข้อผิดพลาด / Error: ' + (e.message || e), false);
+  } finally {
+    $('btnIn').disabled = $('btnOut').disabled = false;
+  }
+}
+
 function welcome(nickname, empId) {
   $('regForm').classList.add('hide');
-  $('status').textContent = 'สวัสดีคุณ ' + nickname + ' (' + empId + ') ✅ ลงทะเบียนแล้ว';
+  $('status').textContent = 'สวัสดีคุณ ' + nickname + ' (' + empId + ')';
+  $('main').classList.remove('hide');
+  loadToday();
 }
 
 async function start() {
@@ -93,6 +172,8 @@ $('btn').addEventListener('click', async () => {
     $('btn').disabled = false;
   }
 });
+$('btnIn').addEventListener('click', () => check('checkin'));
+$('btnOut').addEventListener('click', () => check('checkout'));
 
 start();
 </script>
